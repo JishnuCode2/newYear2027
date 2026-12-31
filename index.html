@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Expanding Hearts Ripple</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;1,400&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #f5ebff 0%, #e0c8f5 55%, #cfaee8 100%);
+            color: #2d1b26;
+        }
+
+        #stage {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        #hearts-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Disabled so it does not wash out the nested center hearts */
+        #center-glow {
+            display: none;
+        }
+
+        #welcome-overlay {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            background: linear-gradient(180deg, #f3e8ff 0%, #e4d4f7 45%, #d6e4f7 100%);
+            z-index: 3000;
+            transition: opacity 0.8s ease, transform 0.8s ease;
+        }
+
+        #welcome-overlay.hidden-welcome {
+            opacity: 0;
+            transform: scale(1.03);
+            pointer-events: none;
+        }
+
+        #sea-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            pointer-events: none;
+        }
+
+        #welcome-card {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            max-width: 380px;
+            background: linear-gradient(160deg, rgba(255, 253, 249, 0.94) 0%, rgba(255, 244, 248, 0.94) 100%);
+            border-radius: 26px;
+            padding: 2.5rem 2rem 2.15rem;
+            box-shadow:
+                0 24px 60px rgba(74, 29, 94, 0.2),
+                0 0 0 1px rgba(255, 255, 255, 0.95),
+                0 0 36px rgba(216, 150, 255, 0.3);
+            text-align: center;
+        }
+
+        #letter-backdrop {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            background: transparent;
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+            z-index: 2000;
+            pointer-events: none;
+        }
+
+        #letter-card {
+            position: relative;
+            width: 100%;
+            max-width: 440px;
+            background: linear-gradient(160deg, #fffdf9 0%, #fff4f8 100%);
+            color: #2d1b26;
+            border-radius: 22px;
+            padding: 2.25rem 2rem 1.75rem;
+            box-shadow:
+                0 22px 55px rgba(74, 29, 94, 0.24),
+                0 0 0 1px rgba(255, 255, 255, 0.9),
+                0 0 32px rgba(216, 150, 255, 0.25);
+            transform-origin: center center;
+            transform: scale(0.015);
+            opacity: 0;
+            will-change: transform, opacity;
+            pointer-events: none;
+        }
+
+        #letter-card.interactive {
+            pointer-events: auto;
+        }
+
+        #letter-card.closing {
+            transform: scale(0.015) !important;
+            opacity: 0 !important;
+            transition: transform 0.45s cubic-bezier(0.4, 0, 1, 1), opacity 0.35s ease !important;
+            pointer-events: none;
+        }
+
+        .letter-title {
+            font-family: 'Playfair Display', Georgia, serif;
+        }
+    </style>
+</head>
+<body>
+    <main id="stage" aria-label="Expanding colorful hearts animation">
+        <div id="center-glow"></div>
+        <canvas id="hearts-canvas"></canvas>
+    </main>
+
+    <div id="welcome-overlay" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+        <canvas id="sea-canvas" aria-hidden="true"></canvas>
+        <div id="welcome-card">
+            <div class="mx-auto mb-5 w-14 h-14 rounded-full bg-gradient-to-br from-rose-500 to-pink-600 shadow-lg flex items-center justify-center ring-4 ring-white">
+                <svg class="w-7 h-7 text-white" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                </svg>
+            </div>
+            <h1 id="welcome-title" class="letter-title text-3xl sm:text-4xl font-semibold text-[#3d1e2e] mb-3">
+                For You
+            </h1>
+            <p class="text-sm sm:text-base text-[#5c3d4f] leading-relaxed mb-7">
+                A quiet sequence of colors, memories, and letters waiting to unfold.
+            </p>
+            <button id="begin-btn" type="button"
+                class="px-9 py-3 rounded-full text-sm sm:text-base font-medium bg-gradient-to-r from-rose-500 via-pink-500 to-fuchsia-500 hover:from-rose-600 hover:via-pink-600 hover:to-fuchsia-600 text-white shadow-lg hover:shadow-xl transition transform active:scale-95 focus:outline-none focus:ring-2 focus:ring-purple-400 focus:ring-offset-2">
+                Begin
+            </button>
+        </div>
+    </div>
+
+    <div id="letter-backdrop" role="dialog" aria-modal="true" aria-labelledby="letter-title">
+        <article id="letter-card">
+            <div id="wax-seal" class="mx-auto -mt-12 mb-4 w-12 h-12 rounded-full bg-gradient-to-br from-rose-500 to-pink-600 shadow-lg flex items-center justify-center ring-4 ring-[#fffdf9]">
+                <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                </svg>
+            </div>
+
+            <p id="letter-index" class="text-center text-xs font-semibold uppercase tracking-[0.2em] text-rose-500 mb-2">
+                Letter 1 of 5
+            </p>
+
+            <h2 id="letter-title" class="letter-title text-2xl sm:text-3xl font-semibold text-center text-[#3d1e2e] mb-4">
+                A Quiet Beginning
+            </h2>
+
+            <div class="flex items-center justify-center gap-3 mb-5">
+                <span class="h-px w-10 bg-purple-200"></span>
+                <span id="letter-ornament" class="text-rose-400 text-xs">✦</span>
+                <span class="h-px w-10 bg-purple-200"></span>
+            </div>
+
+            <p id="letter-body" class="text-sm sm:text-base leading-relaxed text-[#4a2e3d] text-center mb-5">
+                Every quiet moment has a way of turning into a favorite memory. Thank you for bringing so much warmth, laughter, and color into the ordinary days.
+            </p>
+
+            <p id="letter-signoff" class="letter-title italic text-base text-rose-600 text-center mb-7">
+                Always with love
+            </p>
+
+            <div class="flex justify-center">
+                <button id="close-letter-btn" type="button"
+                    class="px-7 py-2.5 rounded-full text-sm font-medium bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white shadow-md hover:shadow-lg transition transform active:scale-95 focus:outline-none focus:ring-2 focus:ring-purple-400 focus:ring-offset-2 focus:ring-offset-[#fffdf9]">
+                    Close
+                </button>
+            </div>
+        </article>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // =========================================================================
+            // 0. CONFIGURATION — PASTE YOUR OWN IMAGE & AUDIO LINKS HERE
+            // =========================================================================
+            const IMAGE_LINKS = [
+                '/image1.png',
+                '/image2.png',
+                '/image3.png',
+                '/image4.png',
+                '/image5.png'
+            ];
+
+            const AUDIO_LINKS = [
+                '/mu1.mp3',
+                '/mu2.mp3',
+                '/mu3.mp3'
+            ];
+
+            // -------------------------------------------------------------------------
+            // 1. COLOR PALETTES & LETTER CONTENT
+            // -------------------------------------------------------------------------
+            const LETTER_PALETTES = [
+                ['#f43f5e', '#fb7185', '#e879f9', '#c026d3', '#fda4af', '#ec4899', '#a855f7', '#ff758f', '#db2777', '#d946ef', '#f472b6', '#9333ea'],
+                ['#0284c7', '#0ea5e9', '#38bdf8', '#06b6d4', '#22d3ee', '#0d9488', '#14b8a6', '#2dd4bf', '#2563eb', '#3b82f6', '#0369a1', '#0891b2'],
+                ['#d97706', '#f59e0b', '#fbbf24', '#eab308', '#facc15', '#ea580c', '#f97316', '#fb923c', '#ff6d00', '#ff9100', '#c2410c', '#b45309'],
+                ['#7e22ce', '#9333ea', '#a855f7', '#c084fc', '#6d28d9', '#7c3aed', '#8b5cf6', '#a78bfa', '#9d174d', '#be185d', '#a21caf', '#d946ef'],
+                ['#059669', '#10b981', '#34d399', '#16a34a', '#22c55e', '#4ade80', '#65a30d', '#84cc16', '#a3e635', '#0f766e', '#15803d', '#047857']
+            ];
+
+            const LETTER_ACCENTS = [
+                { from: '#f43f5e', to: '#db2777', text: '#e11d48' },
+                { from: '#0ea5e9', to: '#0d9488', text: '#0284c7' },
+                { from: '#f97316', to: '#d97706', text: '#c2410c' },
+                { from: '#9333ea', to: '#a21caf', text: '#7e22ce' },
+                { from: '#10b981', to: '#65a30d', text: '#047857' }
+            ];
+
+            const LETTERS = [
+                {
+                    title: 'With all my heart',
+                    body: 'My little darling baby wifeyy, I love you so muchh, with all my heart and I know I will love you through everything, and forever and ever for all time',
+                    signoff: 'Always with love'
+                },
+                {
+                    title: 'You make me happy',
+                    body: 'I love how you`re soo thoughtful and caring for me, how you stay with me and aboslutely adore me, shower me with your warmth',
+                    signoff: 'With all my heart'
+                },
+                {
+                    title: 'Through Every Season',
+                    body: 'I promise to keep you feeling cherished and happy, because I love your smile, how cute you get when you are genuinely having fun, and you make my heart skip ~50 beats',
+                    signoff: 'I love you'
+                },
+                {
+                    title: 'The days behind',
+                    body: '2026 has truly been the happiest year of my life, with you as my soulmate by my side, so many things happened this year, and you never stopped loving me. Thank you so much baby.',
+                    signoff: '10/10 Year'
+                },
+                {
+                    title: 'Be mine',
+                    body: 'Now that 2027 is going to start, all I wish for is for you to remain mine, for the next year and the rest of our lives. You are my most beloved in all of existence. I love you, darling.',
+                    signoff: 'Forever yours'
+                }
+            ];
+
+            const PLACEHOLDER_IMAGES = [
+                { label: 'Memory 1', subtitle: 'Soft Sunset', type: 'sunset' },
+                { label: 'Memory 2', subtitle: 'Starry Night', type: 'starry' },
+                { label: 'Memory 3', subtitle: 'Dreamy Clouds', type: 'clouds' },
+                { label: 'Memory 4', subtitle: 'Floral Meadow', type: 'meadow' },
+                { label: 'Memory 5', subtitle: 'Twilight Lake', type: 'lake' }
+            ];
+
+            const HEART_COUNT = 48;
+            const BASE_DURATION = 9.5;
+            const IMAGE_DURATION = 9.2;
+            const IMAGE_HALFWAY_MS = 7000;
+            const LETTER_INTERVAL_MS = 14000;
+            const START_SCALE = 0.015;
+            const LETTER_EXPAND_DURATION = 3.2;
+            const TRACK_GAP_MS = 3000;
+
+            // DOM references
+            const canvas = document.getElementById('hearts-canvas');
+            const ctx = canvas.getContext('2d', { alpha: true });
+            const seaCanvas = document.getElementById('sea-canvas');
+            const seaCtx = seaCanvas.getContext('2d', { alpha: true });
+            const welcomeOverlay = document.getElementById('welcome-overlay');
+            const beginBtn = document.getElementById('begin-btn');
+            const letterCard = document.getElementById('letter-card');
+            const waxSeal = document.getElementById('wax-seal');
+            const letterIndexEl = document.getElementById('letter-index');
+            const letterTitleEl = document.getElementById('letter-title');
+            const letterOrnamentEl = document.getElementById('letter-ornament');
+            const letterBodyEl = document.getElementById('letter-body');
+            const letterSignoffEl = document.getElementById('letter-signoff');
+            const closeLetterBtn = document.getElementById('close-letter-btn');
+
+            // State
+            let hasStarted = false;
+            let showSea = true;
+            let seaTime = 0;
+            let isPlaying = true;
+            let isLetterExpanding = false;
+            let isLetterOpen = false;
+            let letterExpandProgress = 0;
+            let viewportWidth = 0;
+            let viewportHeight = 0;
+            let maxRadius = 1200;
+            let elapsedTime = 0;
+            let lastTimestamp = null;
+            let currentLetterIndex = 0;
+            let activePaletteIndex = 0;
+            let letterTimerId = null;
+            let imageTimerId = null;
+            let nextMemoryIndex = 0;
+
+            const hearts = [];
+            const activeHeartImages = [];
+            const offscreenCanvases = [];
+            const preloadedImages = [];
+
+            // Audio state (single sequential <audio> player + 3s gap + Web Audio fallback)
+            let audioCtx = null;
+            let masterGain = null;
+            let musicIntervalId = null;
+            let playlistAudio = null;
+            let playlistIndex = 0;
+            let playlistStarted = false;
+            let trackGapTimerId = null;
+            let musicStep = 0;
+
+            // -------------------------------------------------------------------------
+            // 2. VIEWPORT & CLASSIC HEART PATH GEOMETRY
+            // -------------------------------------------------------------------------
+            function updateViewportMetrics() {
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                viewportWidth = window.innerWidth;
+                viewportHeight = window.innerHeight;
+                maxRadius = Math.hypot(viewportWidth, viewportHeight) * 1.15;
+
+                canvas.width = Math.floor(viewportWidth * dpr);
+                canvas.height = Math.floor(viewportHeight * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                seaCanvas.width = Math.floor(viewportWidth * dpr);
+                seaCanvas.height = Math.floor(viewportHeight * dpr);
+                seaCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            function traceHeartPath(targetCtx, cx, cy, size) {
+                targetCtx.beginPath();
+                targetCtx.moveTo(cx, cy - 0.25 * size);
+                targetCtx.bezierCurveTo(
+                    cx, cy - 0.62 * size,
+                    cx - 0.58 * size, cy - 0.62 * size,
+                    cx - 0.58 * size, cy - 0.18 * size
+                );
+                targetCtx.bezierCurveTo(
+                    cx - 0.58 * size, cy + 0.16 * size,
+                    cx - 0.26 * size, cy + 0.42 * size,
+                    cx, cy + 0.62 * size
+                );
+                targetCtx.bezierCurveTo(
+                    cx + 0.26 * size, cy + 0.42 * size,
+                    cx + 0.58 * size, cy + 0.16 * size,
+                    cx + 0.58 * size, cy - 0.18 * size
+                );
+                targetCtx.bezierCurveTo(
+                    cx + 0.58 * size, cy - 0.62 * size,
+                    cx, cy - 0.62 * size,
+                    cx, cy - 0.25 * size
+                );
+                targetCtx.closePath();
+            }
+
+            // -------------------------------------------------------------------------
+            // 3. AUDIO ENGINE (INDEPENDENT SEQUENTIAL PLAYLIST + WEB AUDIO FALLBACK)
+            // -------------------------------------------------------------------------
+            const MUSIC_TRACKS = [
+                [
+                    [261.63, 329.63, 392.00, 493.88],
+                    [220.00, 261.63, 329.63, 392.00],
+                    [174.61, 220.00, 261.63, 329.63],
+                    [196.00, 246.94, 293.66, 392.00]
+                ],
+                [
+                    [174.61, 220.00, 261.63, 329.63],
+                    [196.00, 246.94, 293.66, 349.23],
+                    [220.00, 261.63, 329.63, 440.00],
+                    [146.83, 220.00, 261.63, 329.63]
+                ],
+                [
+                    [196.00, 246.94, 293.66, 369.99],
+                    [164.81, 196.00, 246.94, 293.66],
+                    [261.63, 329.63, 392.00, 493.88],
+                    [293.66, 369.99, 440.00, 587.33]
+                ]
+            ];
+
+            function initAudio() {
+                try {
+                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioContextClass) return;
+                    if (!audioCtx) {
+                        audioCtx = new AudioContextClass();
+                        masterGain = audioCtx.createGain();
+                        masterGain.gain.value = 0.08;
+                        masterGain.connect(audioCtx.destination);
+                    }
+                    if (audioCtx.state === 'suspended') {
+                        audioCtx.resume();
+                    }
+                } catch (_) {
+                    // Ignore audio restrictions
+                }
+            }
+
+            function playChimeNote(freq, startTime, duration) {
+                if (!audioCtx || !masterGain) return;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, startTime);
+
+                gain.gain.setValueAtTime(0.0001, startTime);
+                gain.gain.exponentialRampToValueAtTime(0.35, startTime + 0.04);
+                gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+                osc.connect(gain);
+                gain.connect(masterGain);
+                osc.start(startTime);
+                osc.stop(startTime + duration + 0.05);
+            }
+
+            function stopWebAudioChimes() {
+                if (musicIntervalId !== null) {
+                    clearInterval(musicIntervalId);
+                    musicIntervalId = null;
+                }
+            }
+
+            function startWebAudioChimes(trackIdx) {
+                if (musicIntervalId !== null) return;
+                musicStep = 0;
+
+                const playChord = () => {
+                    if (!audioCtx || audioCtx.state !== 'running') return;
+                    const progression = MUSIC_TRACKS[trackIdx % MUSIC_TRACKS.length];
+                    const chord = progression[musicStep % progression.length];
+                    const now = audioCtx.currentTime;
+                    chord.forEach((freq, i) => {
+                        playChimeNote(freq, now + i * 0.28, 2.8);
+                    });
+                    musicStep++;
+                };
+
+                playChord();
+                musicIntervalId = setInterval(playChord, 3200);
+            }
+
+            function getValidAudioUrls() {
+                return AUDIO_LINKS.map((u) => (u || '').trim()).filter(Boolean);
+            }
+
+            function clearTrackGapTimer() {
+                if (trackGapTimerId !== null) {
+                    clearTimeout(trackGapTimerId);
+                    trackGapTimerId = null;
+                }
+            }
+
+            function scheduleNextTrack(nextIndex, attempts = 0) {
+                clearTrackGapTimer();
+                trackGapTimerId = setTimeout(() => {
+                    trackGapTimerId = null;
+                    playTrackAt(nextIndex, attempts);
+                }, TRACK_GAP_MS);
+            }
+
+            function ensurePlaylistAudio(urls) {
+                if (playlistAudio) return;
+
+                playlistAudio = new Audio();
+                playlistAudio.preload = 'auto';
+                playlistAudio.loop = false;
+
+                playlistAudio.addEventListener('ended', () => {
+                    const activeUrls = getValidAudioUrls();
+                    if (activeUrls.length === 0) {
+                        startWebAudioChimes(0);
+                        return;
+                    }
+                    scheduleNextTrack(playlistIndex + 1, 0);
+                });
+
+                playlistAudio.addEventListener('error', () => {
+                    const activeUrls = getValidAudioUrls();
+                    if (activeUrls.length === 0) {
+                        startWebAudioChimes(0);
+                        return;
+                    }
+                    const currentAttempts = Number(playlistAudio.dataset.attempts || '0') + 1;
+                    if (currentAttempts < activeUrls.length) {
+                        scheduleNextTrack(playlistIndex + 1, currentAttempts);
+                    } else {
+                        startWebAudioChimes(playlistIndex);
+                    }
+                });
+            }
+
+            function playTrackAt(index, attempts = 0) {
+                clearTrackGapTimer();
+                const urls = getValidAudioUrls();
+                if (urls.length === 0) {
+                    startWebAudioChimes(0);
+                    return;
+                }
+
+                const safeIndex = ((index % urls.length) + urls.length) % urls.length;
+                playlistIndex = safeIndex;
+                ensurePlaylistAudio(urls);
+
+                stopWebAudioChimes();
+                playlistAudio.pause();
+                playlistAudio.dataset.attempts = String(attempts);
+                playlistAudio.src = urls[safeIndex];
+                playlistAudio.currentTime = 0;
+                playlistAudio.volume = 0.55;
+                playlistAudio.load();
+
+                const playPromise = playlistAudio.play();
+                if (playPromise && typeof playPromise.catch === 'function') {
+                    playPromise.catch(() => {
+                        if (attempts + 1 < urls.length) {
+                            scheduleNextTrack(safeIndex + 1, attempts + 1);
+                        } else {
+                            startWebAudioChimes(safeIndex);
+                        }
+                    });
+                }
+            }
+
+            function startMusicPlaylist() {
+                if (playlistStarted) return;
+                playlistStarted = true;
+                playTrackAt(0, 0);
+            }
+
+            // -------------------------------------------------------------------------
+            // 4. IMAGES & HEARTS INITIALIZATION
+            // -------------------------------------------------------------------------
+            function preloadCustomImages() {
+                preloadedImages.length = 0;
+                for (let i = 0; i < IMAGE_LINKS.length; i++) {
+                    const url = (IMAGE_LINKS[i] || '').trim();
+                    if (!url) {
+                        preloadedImages.push(null);
+                        continue;
+                    }
+                    const img = new Image();
+                    img.crossOrigin = 'anonymous';
+                    img.addEventListener('error', () => {
+                        preloadedImages[i] = null;
+                    }, { once: true });
+                    img.src = url;
+                    preloadedImages.push(img);
+                }
+            }
+
+            function generatePlaceholderArtworks() {
+                offscreenCanvases.length = 0;
+                const size = 480;
+
+                PLACEHOLDER_IMAGES.forEach((item) => {
+                    const off = document.createElement('canvas');
+                    off.width = size;
+                    off.height = size;
+                    const octx = off.getContext('2d');
+
+                    const grad = octx.createLinearGradient(0, 0, size, size);
+                    if (item.type === 'sunset') {
+                        grad.addColorStop(0, '#fbcfe8'); grad.addColorStop(0.5, '#fda4af'); grad.addColorStop(1, '#fdba74');
+                    } else if (item.type === 'starry') {
+                        grad.addColorStop(0, '#c4b5fd'); grad.addColorStop(0.5, '#93c5fd'); grad.addColorStop(1, '#818cf8');
+                    } else if (item.type === 'clouds') {
+                        grad.addColorStop(0, '#f5d0fe'); grad.addColorStop(0.5, '#e0e7ff'); grad.addColorStop(1, '#bae6fd');
+                    } else if (item.type === 'meadow') {
+                        grad.addColorStop(0, '#bbf7d0'); grad.addColorStop(0.5, '#a7f3d0'); grad.addColorStop(1, '#fef08a');
+                    } else {
+                        grad.addColorStop(0, '#99f6e4'); grad.addColorStop(0.5, '#bae6fd'); grad.addColorStop(1, '#ddd6fe');
+                    }
+                    octx.fillStyle = grad;
+                    octx.fillRect(0, 0, size, size);
+
+                    octx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+                    octx.beginPath();
+                    octx.arc(size * 0.5, size * 0.38, size * 0.16, 0, Math.PI * 2);
+                    octx.fill();
+
+                    octx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+                    octx.beginPath();
+                    octx.moveTo(0, size * 0.72);
+                    octx.quadraticCurveTo(size * 0.25, size * 0.62, size * 0.5, size * 0.72);
+                    octx.quadraticCurveTo(size * 0.75, size * 0.82, size, size * 0.70);
+                    octx.lineTo(size, size);
+                    octx.lineTo(0, size);
+                    octx.closePath();
+                    octx.fill();
+
+                    octx.fillStyle = 'rgba(61, 30, 46, 0.75)';
+                    octx.font = '600 28px "Playfair Display", Georgia, serif';
+                    octx.textAlign = 'center';
+                    octx.fillText(item.label, size * 0.5, size * 0.52);
+
+                    octx.fillStyle = 'rgba(61, 30, 46, 0.55)';
+                    octx.font = '500 18px "Inter", sans-serif';
+                    octx.fillText(item.subtitle, size * 0.5, size * 0.60);
+
+                    offscreenCanvases.push(off);
+                });
+            }
+
+            function initHearts() {
+                hearts.length = 0;
+                const palette = LETTER_PALETTES[activePaletteIndex];
+                for (let i = 0; i < HEART_COUNT; i++) {
+                    hearts.push({
+                        phaseOffset: i / HEART_COUNT,
+                        lastCycle: -1,
+                        color: palette[(i * 3) % palette.length]
+                    });
+                }
+            }
+
+            // -------------------------------------------------------------------------
+            // 5. RENDERING (WAVY SEA, NESTED HEARTS TUNNEL, AND MEMORIES)
+            // -------------------------------------------------------------------------
+            function renderWavySea() {
+                seaCtx.clearRect(0, 0, viewportWidth, viewportHeight);
+
+                const layers = [
+                    { baseY: 0.58, amp: 24, len: 0.006, speed: 0.9, color: 'rgba(196, 181, 253, 0.34)' },
+                    { baseY: 0.68, amp: 28, len: 0.0075, speed: -1.2, color: 'rgba(165, 180, 252, 0.42)' },
+                    { baseY: 0.78, amp: 22, len: 0.009, speed: 1.55, color: 'rgba(244, 114, 182, 0.32)' },
+                    { baseY: 0.89, amp: 18, len: 0.011, speed: -1.9, color: 'rgba(255, 255, 255, 0.55)' }
+                ];
+
+                layers.forEach((layer) => {
+                    seaCtx.beginPath();
+                    seaCtx.moveTo(0, viewportHeight);
+                    for (let x = 0; x <= viewportWidth + 16; x += 16) {
+                        const y = viewportHeight * layer.baseY +
+                            Math.sin(x * layer.len + seaTime * layer.speed) * layer.amp;
+                        seaCtx.lineTo(x, y);
+                    }
+                    seaCtx.lineTo(viewportWidth, viewportHeight);
+                    seaCtx.closePath();
+                    seaCtx.fillStyle = layer.color;
+                    seaCtx.fill();
+                });
+            }
+
+            function drawHeartImageItem(item) {
+                const cx = viewportWidth * 0.5;
+                const cy = viewportHeight * 0.5;
+                const baseSize = Math.min(viewportWidth, viewportHeight) * 0.52;
+                const size = Math.max(8, baseSize * item.scale);
+
+                const img = preloadedImages[item.memoryIndex];
+                const hasCustomImg = img && img.complete && img.naturalWidth > 0;
+                const fallbackCanvas = offscreenCanvases[item.memoryIndex % offscreenCanvases.length];
+
+                ctx.save();
+                ctx.globalAlpha = item.alpha;
+
+                traceHeartPath(ctx, cx, cy, size);
+                ctx.clip();
+
+                if (hasCustomImg) {
+                    const aspect = img.naturalWidth / img.naturalHeight;
+                    let drawW = size * 1.25;
+                    let drawH = size * 1.25;
+                    if (aspect > 1) {
+                        drawW = drawH * aspect;
+                    } else {
+                        drawH = drawW / aspect;
+                    }
+                    ctx.drawImage(img, cx - drawW * 0.5, cy - drawH * 0.55, drawW, drawH);
+                } else if (fallbackCanvas) {
+                    ctx.drawImage(fallbackCanvas, cx - size * 0.62, cy - size * 0.65, size * 1.24, size * 1.24);
+                }
+
+                ctx.restore();
+
+                ctx.save();
+                ctx.globalAlpha = item.alpha;
+                traceHeartPath(ctx, cx, cy, size);
+                ctx.lineWidth = Math.max(2.5, size * 0.035);
+                ctx.lineJoin = 'round';
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+
+                ctx.lineWidth = Math.max(1.4, size * 0.016);
+                ctx.strokeStyle = 'rgba(131, 24, 67, 0.72)';
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            function renderHeartsAndImages() {
+                ctx.clearRect(0, 0, viewportWidth, viewportHeight);
+
+                const cx = viewportWidth * 0.5;
+                const cy = viewportHeight * 0.5;
+                const palette = LETTER_PALETTES[activePaletteIndex];
+                const baseHeartSize = Math.max(viewportWidth, viewportHeight) * 0.72;
+
+                const frameHearts = [];
+                for (let i = 0; i < hearts.length; i++) {
+                    const h = hearts[i];
+                    const totalProgress = elapsedTime / BASE_DURATION + h.phaseOffset;
+                    const cycle = Math.floor(totalProgress);
+                    const t = totalProgress - cycle;
+
+                    if (cycle !== h.lastCycle) {
+                        h.lastCycle = cycle;
+                        const nextIdx = (i + cycle * 3) % palette.length;
+                        h.color = palette[nextIdx];
+                    }
+
+                    frameHearts.push({ t, color: h.color });
+                }
+
+                frameHearts.sort((a, b) => b.t - a.t);
+
+                for (let i = 0; i < frameHearts.length; i++) {
+                    const { t, color } = frameHearts[i];
+                    const scale = START_SCALE * Math.pow(maxRadius / (baseHeartSize * START_SCALE), Math.pow(t, 1.15));
+                    const size = Math.max(6, baseHeartSize * scale);
+                    const alpha = t < 0.02 ? t / 0.02 : 1;
+
+                    ctx.save();
+                    ctx.globalAlpha = alpha;
+                    traceHeartPath(ctx, cx, cy, size);
+                    ctx.fillStyle = color;
+                    ctx.fill();
+
+                    ctx.lineWidth = Math.max(1.2, Math.min(4, size * 0.012));
+                    ctx.lineJoin = 'round';
+                    ctx.strokeStyle = 'rgba(45, 27, 38, 0.32)';
+                    ctx.stroke();
+
+                    ctx.save();
+                    ctx.clip();
+                    ctx.translate(0, Math.max(1, size * 0.012));
+                    traceHeartPath(ctx, cx, cy, size);
+                    ctx.lineWidth = Math.max(1, Math.min(3.5, size * 0.01));
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+                    ctx.stroke();
+                    ctx.restore();
+
+                    ctx.restore();
+                }
+
+                for (let i = activeHeartImages.length - 1; i >= 0; i--) {
+                    const item = activeHeartImages[i];
+                    if (item.progress >= 1) {
+                        activeHeartImages.splice(i, 1);
+                        continue;
+                    }
+                    drawHeartImageItem(item);
+                }
+            }
+
+            // -------------------------------------------------------------------------
+            // 6. MEMORIES & LETTERS SCHEDULING
+            // -------------------------------------------------------------------------
+            function clearMemoryTimer() {
+                if (imageTimerId !== null) {
+                    clearTimeout(imageTimerId);
+                    imageTimerId = null;
+                }
+            }
+
+            function clearLetterTimer() {
+                if (letterTimerId !== null) {
+                    clearTimeout(letterTimerId);
+                    letterTimerId = null;
+                }
+            }
+
+            function spawnHalfwayMemory() {
+                if (!hasStarted || isLetterOpen || isLetterExpanding) return;
+                const memoryIndex = nextMemoryIndex % PLACEHOLDER_IMAGES.length;
+                nextMemoryIndex++;
+
+                activeHeartImages.push({
+                    memoryIndex,
+                    progress: 0,
+                    scale: START_SCALE,
+                    alpha: 0
+                });
+            }
+
+            function scheduleHalfwayMemory() {
+                clearMemoryTimer();
+                if (!hasStarted || isLetterOpen || isLetterExpanding) return;
+                imageTimerId = setTimeout(spawnHalfwayMemory, IMAGE_HALFWAY_MS);
+            }
+
+            function applyLetterTheme(index) {
+                const accent = LETTER_ACCENTS[index % LETTER_ACCENTS.length];
+                const letter = LETTERS[index % LETTERS.length];
+
+                letterIndexEl.textContent = `Letter ${index + 1} of ${LETTERS.length}`;
+                letterTitleEl.textContent = letter.title;
+                letterBodyEl.textContent = letter.body;
+                letterSignoffEl.textContent = letter.signoff;
+
+                letterIndexEl.style.color = accent.text;
+                letterOrnamentEl.style.color = accent.text;
+                letterSignoffEl.style.color = accent.text;
+                waxSeal.style.background = `linear-gradient(135deg, ${accent.from}, ${accent.to})`;
+                closeLetterBtn.style.background = `linear-gradient(90deg, ${accent.from}, ${accent.to})`;
+            }
+
+            function startNextLetter() {
+                if (!hasStarted || isLetterOpen || isLetterExpanding) return;
+
+                clearMemoryTimer();
+                clearLetterTimer();
+
+                activePaletteIndex = currentLetterIndex % LETTER_PALETTES.length;
+                applyLetterTheme(currentLetterIndex);
+
+                letterCard.classList.remove('closing', 'interactive');
+                letterExpandProgress = 0;
+                isLetterExpanding = true;
+                isPlaying = true;
+
+                letterCard.style.transition = 'none';
+                letterCard.style.transform = `scale(${START_SCALE})`;
+                letterCard.style.opacity = '0.15';
+            }
+
+            function scheduleNextLetter() {
+                clearLetterTimer();
+                if (!hasStarted || isLetterOpen || isLetterExpanding) return;
+                letterTimerId = setTimeout(startNextLetter, LETTER_INTERVAL_MS);
+            }
+
+            function closeLetter() {
+                if (!isLetterOpen && !isLetterExpanding) return;
+
+                isLetterOpen = false;
+                isLetterExpanding = false;
+                letterExpandProgress = 0;
+
+                letterCard.classList.remove('interactive');
+                letterCard.classList.add('closing');
+
+                setTimeout(() => {
+                    letterCard.classList.remove('closing');
+                    letterCard.style.transform = `scale(${START_SCALE})`;
+                    letterCard.style.opacity = '0';
+                }, 480);
+
+                currentLetterIndex = (currentLetterIndex + 1) % LETTERS.length;
+                isPlaying = true;
+                lastTimestamp = null;
+
+                scheduleHalfwayMemory();
+                scheduleNextLetter();
+            }
+
+            function handleBegin() {
+                if (hasStarted) return;
+                hasStarted = true;
+
+                initAudio();
+                startMusicPlaylist();
+
+                welcomeOverlay.classList.add('hidden-welcome');
+                setTimeout(() => {
+                    showSea = false;
+                    welcomeOverlay.style.display = 'none';
+                }, 850);
+
+                isPlaying = true;
+                lastTimestamp = null;
+                scheduleHalfwayMemory();
+                scheduleNextLetter();
+            }
+
+            // -------------------------------------------------------------------------
+            // 7. MAIN LOOP & EVENTS
+            // -------------------------------------------------------------------------
+            function animate(timestamp) {
+                if (lastTimestamp === null) lastTimestamp = timestamp;
+                const dt = Math.min((timestamp - lastTimestamp) / 1000, 0.1);
+                lastTimestamp = timestamp;
+
+                if (showSea) {
+                    seaTime += dt;
+                    renderWavySea();
+                }
+
+                if (hasStarted && isPlaying) {
+                    elapsedTime += dt;
+
+                    for (let i = activeHeartImages.length - 1; i >= 0; i--) {
+                        const item = activeHeartImages[i];
+                        item.progress += dt / IMAGE_DURATION;
+                        const t = Math.min(1, item.progress);
+                        item.scale = START_SCALE * Math.pow(1.65 / START_SCALE, t);
+                        if (t < 0.12) {
+                            item.alpha = t / 0.12;
+                        } else if (t > 0.78) {
+                            item.alpha = Math.max(0, 1 - (t - 0.78) / 0.22);
+                        } else {
+                            item.alpha = 1;
+                        }
+                    }
+
+                    if (isLetterExpanding) {
+                        letterExpandProgress += dt / LETTER_EXPAND_DURATION;
+                        const t = Math.min(1, letterExpandProgress);
+                        const scale = START_SCALE * Math.pow(1 / START_SCALE, t);
+                        letterCard.style.transform = `scale(${scale})`;
+                        letterCard.style.opacity = String(Math.min(1, 0.15 + t * 0.85));
+
+                        if (t >= 1) {
+                            isLetterExpanding = false;
+                            isLetterOpen = true;
+                            isPlaying = false;
+                            letterCard.style.transform = 'scale(1)';
+                            letterCard.style.opacity = '1';
+                            letterCard.classList.add('interactive');
+                        }
+                    }
+                }
+
+                renderHeartsAndImages();
+                requestAnimationFrame(animate);
+            }
+
+            window.addEventListener('resize', updateViewportMetrics);
+            beginBtn.addEventListener('click', handleBegin);
+            closeLetterBtn.addEventListener('click', closeLetter);
+
+            updateViewportMetrics();
+            generatePlaceholderArtworks();
+            preloadCustomImages();
+            initHearts();
+            requestAnimationFrame(animate);
+        })();
+    </script>
+</body>
+</html>
